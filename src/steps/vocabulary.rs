@@ -70,6 +70,9 @@ pub(super) enum Step {
 
 const ACTION: &str = "action";
 const ASSERTION: &str = "assertion";
+/// An assertion that passes on absence or on a mismatch. Not a kind of its own
+/// to the host: `steps_json` writes it as `assertion` plus `negative: true`.
+const NEGATIVE: &str = "negative";
 
 pub(super) const STEPS: &[(Step, &str, &str, &str)] = &[
     (
@@ -135,7 +138,7 @@ pub(super) const STEPS: &[(Step, &str, &str, &str)] = &[
     (
         Step::ExitCodeIsNot,
         r"^the command exit code is not (?P<code>\d+)$",
-        ASSERTION,
+        NEGATIVE,
         "asserts the last command did not exit with this code",
     ),
     (
@@ -159,7 +162,7 @@ pub(super) const STEPS: &[(Step, &str, &str, &str)] = &[
     (
         Step::NotContains,
         stream!(r#"does not contain "(?P<text>.*)"$"#),
-        ASSERTION,
+        NEGATIVE,
         "asserts the stream does not contain the text",
     ),
     (
@@ -171,13 +174,13 @@ pub(super) const STEPS: &[(Step, &str, &str, &str)] = &[
     (
         Step::NotMatches,
         stream!(r#"does not match "(?P<regex>.*)"$"#),
-        ASSERTION,
+        NEGATIVE,
         "asserts the regex (unanchored) does not match the stream",
     ),
     (
         Step::IsEmpty,
         stream!(r"is empty$"),
-        ASSERTION,
+        NEGATIVE,
         "asserts the stream is empty",
     ),
     (
@@ -207,7 +210,7 @@ pub(super) const STEPS: &[(Step, &str, &str, &str)] = &[
     (
         Step::NotContainsJson,
         stream!(r"does not contain JSON:$"),
-        ASSERTION,
+        NEGATIVE,
         "asserts the stream, parsed as JSON, does not contain the doc string",
     ),
     (
@@ -240,8 +243,14 @@ pub fn steps_json() -> String {
     Value::Array(
         STEPS
             .iter()
-            .map(|(_, pattern, kind, description)| {
-                json!({"pattern": pattern, "group": "exec", "kind": kind, "description": description})
+            .map(|&(_, pattern, kind, description)| {
+                let negative = kind == NEGATIVE;
+                let kind = if negative { ASSERTION } else { kind };
+                let mut step = json!({"pattern": pattern, "group": "exec", "kind": kind, "description": description});
+                if negative {
+                    step["negative"] = Value::Bool(true);
+                }
+                step
             })
             .collect(),
     )
@@ -345,6 +354,30 @@ mod tests {
             .expect("match");
         assert!(caps.name("name").is_none());
         assert_eq!(&caps["stream"], "error output");
+    }
+
+    #[test]
+    fn exactly_the_absence_and_mismatch_steps_are_negative() {
+        let steps: Vec<Value> = serde_json::from_str(&steps_json()).expect("JSON");
+        let mut negative = Vec::new();
+        for ((step, ..), spec) in STEPS.iter().zip(&steps) {
+            let Some(flag) = spec.get("negative") else {
+                continue;
+            };
+            assert_eq!(flag, true, "{step:?}");
+            assert_eq!(spec["kind"], "assertion", "{step:?}");
+            negative.push(*step);
+        }
+        assert_eq!(
+            negative,
+            [
+                Step::ExitCodeIsNot,
+                Step::NotContains,
+                Step::NotMatches,
+                Step::IsEmpty,
+                Step::NotContainsJson,
+            ]
+        );
     }
 
     #[test]
