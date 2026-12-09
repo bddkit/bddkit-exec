@@ -73,7 +73,7 @@ Every pattern carries a domain word — `command` or `process` — which keeps i
 | `the command standard input is:` (doc string) | action | stdin of the next one-shot command only |
 | `the command timeout is "<seconds>" seconds` | action | overrides `timeout_secs` for the rest of the scenario |
 | `I run the command "<command>"` | action | `<shell> -c <command>`, waits for exit; publishes `exec_exit_code`, `exec_stdout`, `exec_stderr` |
-| `I run the command "<program>" with arguments:` (table, header `argument`) | action | argv form, no shell, one row per argument |
+| `I run the command "<program>" with arguments:` (table, header `argument`) | action | argv form, no shell, one row per argument; publishes the same `exec_*` variables |
 | `I start the "<name>" process running "<command>"` | action | background; the name is unique within the scenario |
 | `I start the "<name>" process running "<program>" with arguments:` | action | background, argv form |
 | `I stop the "<name>" process` | action | a graceful request to the whole tree (SIGTERM; CTRL_BREAK on Windows), `stop_grace_secs` (default 2 s) to shut down, then a kill; the exit becomes readable |
