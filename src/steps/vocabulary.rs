@@ -109,7 +109,7 @@ pub(super) const STEPS: &[(Step, &str, &str, &str)] = &[
         Step::RunArgv,
         r#"^I run the command "(?P<program>[^"]+)" with arguments:$"#,
         ACTION,
-        "runs a program with no shell, one table row (header `argument`) per argument",
+        "runs a program with no shell, one table row (header `argument`) per argument; publishes exec_exit_code, exec_stdout, exec_stderr",
     ),
     (
         Step::StartShell,
@@ -239,14 +239,48 @@ pub(super) const STEPS: &[(Step, &str, &str, &str)] = &[
     ),
 ];
 
+/// The variables a step writes, for the host's `@exports` check. Every step is
+/// named, with no catch-all: a new step must say what it sets, because an
+/// absent `sets_vars` marks it unknown and `[]` marks it known to set nothing.
+const fn sets_vars(step: Step) -> &'static [&'static str] {
+    match step {
+        Step::RunShell | Step::RunArgv => &["exec_exit_code", "exec_stdout", "exec_stderr"],
+        // The variable named by the `var` capture, not `name` (the process).
+        Step::ExtractRegex | Step::ExtractJson => &["{var}"],
+        Step::Env
+        | Step::Cwd
+        | Step::Stdin
+        | Step::Timeout
+        | Step::StartShell
+        | Step::StartArgv
+        | Step::Stop
+        | Step::ExitCodeIs
+        | Step::ExitCodeIsNot
+        | Step::Running
+        | Step::ExitedWith
+        | Step::Contains
+        | Step::NotContains
+        | Step::Matches
+        | Step::NotMatches
+        | Step::IsEmpty
+        | Step::Equals
+        | Step::Lines
+        | Step::ContainsJson
+        | Step::EqualsJson
+        | Step::NotContainsJson
+        | Step::TableContains
+        | Step::TableEquals => &[],
+    }
+}
+
 pub fn steps_json() -> String {
     Value::Array(
         STEPS
             .iter()
-            .map(|&(_, pattern, kind, description)| {
+            .map(|&(id, pattern, kind, description)| {
                 let negative = kind == NEGATIVE;
                 let kind = if negative { ASSERTION } else { kind };
-                let mut step = json!({"pattern": pattern, "group": "exec", "kind": kind, "description": description});
+                let mut step = json!({"pattern": pattern, "group": "exec", "kind": kind, "description": description, "sets_vars": sets_vars(id)});
                 if negative {
                     step["negative"] = Value::Bool(true);
                 }
@@ -376,6 +410,33 @@ mod tests {
                 Step::NotMatches,
                 Step::IsEmpty,
                 Step::NotContainsJson,
+            ]
+        );
+    }
+
+    /// A step that declares no `sets_vars` is unknown to the host's `@exports`
+    /// check, and `[]` is not the same as absent: every step must carry the key.
+    #[test]
+    fn every_step_declares_sets_vars_and_only_run_and_extract_steps_fill_it() {
+        let steps: Vec<Value> = serde_json::from_str(&steps_json()).expect("JSON");
+        let mut filled = Vec::new();
+        for ((step, ..), spec) in STEPS.iter().zip(&steps) {
+            let vars = spec["sets_vars"]
+                .as_array()
+                .unwrap_or_else(|| panic!("{step:?} declares no sets_vars"));
+            if !vars.is_empty() {
+                filled.push((*step, spec["sets_vars"].clone()));
+            }
+        }
+        let run = json!(["exec_exit_code", "exec_stdout", "exec_stderr"]);
+        let extract = json!(["{var}"]);
+        assert_eq!(
+            filled,
+            [
+                (Step::RunShell, run.clone()),
+                (Step::RunArgv, run),
+                (Step::ExtractRegex, extract.clone()),
+                (Step::ExtractJson, extract),
             ]
         );
     }
