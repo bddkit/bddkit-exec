@@ -16,7 +16,7 @@ The library is written to `target/release/`.
 
 ## Installing
 
-The minimum host is bddkit 0.5.0, the first release that speaks plugin ABI 4, which this plugin declares. It is tested against the `bddkit` release that `ci.yml` pins for the end-to-end job (`HOST_TAG`). The examples and tests in this repository need bddkit 0.6.0 or newer: their configs write `paths` relative to the config's own folder. `bddkit plugin install exec` installs a release; a suite reaches it through its implicit instance, so it is installed by name, not from a `resources` key. For a build of your own, point a plugin lock file at the built library:
+The minimum host is bddkit 0.5.0, the first release that speaks plugin ABI 4, which this plugin declares. It is tested against the `bddkit` release that `ci.yml` pins for the end-to-end job (`HOST_TAG`). The examples and tests in this repository need bddkit 0.6.3 or newer: their configs write `paths` relative to the config's own folder and `${BDDKIT_CONFIG_DIR}` in a `cwd`. `bddkit plugin install exec` installs a release; a suite reaches it through its implicit instance, so it is installed by name, not from a `resources` key. For a build of your own, point a plugin lock file at the built library:
 
 ```yaml
 # .bddkit/plugins.yaml, beside your config
@@ -155,10 +155,12 @@ The plugin has one adapter per OS family (`src/exec/unix.rs`, `src/exec/windows.
 | Process tree | a process group | a Job Object; the child starts suspended and is placed in the job before it runs, so nothing it starts escapes |
 | `I stop` | SIGTERM to the group, `stop_grace_secs`, SIGKILL | CTRL_BREAK to the child's console process group, `stop_grace_secs`, `TerminateJobObject`. CTRL_BREAK needs a console shared with `bddkit`; without one (a service, some CI agents) the grace is skipped |
 | A stop the process did not survive | `killed by SIGTERM (15)` | `terminated by bddkit-exec`, or `exit code 0xC000013A` when the program ended on the CTRL_BREAK itself |
-| A clean stop | a process that traps SIGTERM exits with its own code | only a program that handles Break itself (PowerShell with a `CancelKeyPress` hook, node with `SIGBREAK`) exits cleanly; Git Bash does not turn CTRL_BREAK into SIGINT, so its `trap` never runs and it ends with `0xC000013A` |
+| A clean stop | a process that handles SIGTERM exits with its own code | only a program that handles Break itself exits cleanly; Git Bash does not turn CTRL_BREAK into SIGINT, so its `trap` never runs and it ends with `0xC000013A` |
 | `bddkit` itself killed mid-run | the commands survive — see above | the commands die with it |
 | Default `shell` | `sh`: `sh -c <command>` | `cmd`: `cmd /S /C "<command>"`, passed as written — cmd.exe parses its own command line |
 | Other shells | `<shell> -c <command>` | `powershell` / `pwsh`: `-NoProfile -Command <command>`; anything else (Git Bash, MSYS2, Cygwin): `-c <command>` |
+
+A server that stops cleanly handles every "please stop" its platform sends: SIGINT and SIGTERM on Linux and macOS, plus SIGBREAK on Windows, where CTRL_BREAK arrives under that name in node and Python and as SIGQUIT in .NET. `examples/servers/` has one in node, Python and PowerShell 7, each commenting what its runtime needs: node listens for `SIGBREAK` on Windows, Python flushes every print because a pipe is buffered, and PowerShell registers a compiled C# handler through `PosixSignalRegistration`, since a script block has no runspace on the thread that delivers the signal. `examples/features/stop.feature` stops all three the same way on every OS.
 
 A command string is written in its shell's language, so a suite that must run on every platform either uses the argv form, which needs no shell, or sets `shell` to the same shell everywhere — Git Bash on Windows makes `sh` syntax portable:
 
@@ -179,7 +181,7 @@ Under `I am in debug mode` the command line and its exit are traced to stderr; a
 
 ## Running the examples and the tests
 
-`examples/README.md` describes the demo suite. `cargo test --lib --test exports` needs nothing but the platform's own shell; `cargo test --test e2e` also needs a `bddkit` binary, 0.6.0 or newer (`BDDKIT_BIN`, `PATH`, or a sibling `../bddkit` build), and skips itself, saying why, without one.
+`examples/README.md` describes the demo suite. `cargo test --lib --test exports` needs nothing but the platform's own shell; `cargo test --test e2e` also needs a `bddkit` binary, 0.6.3 or newer (`BDDKIT_BIN`, `PATH`, or a sibling `../bddkit` build), and skips itself, saying why, without one. With one, the examples also need `node`, `python3` and `pwsh` (PowerShell 7) on `PATH`; the test fails without them.
 
 ## Not in v1
 
