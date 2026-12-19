@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.2](https://github.com/bddkit/bddkit-exec/compare/v0.4.1...v0.4.2) - 2026-12-19
+
+### Added
+
+- *(steps)* declare sets_vars on every step
+
+### Fixed
+
+- *(deps)* update crates with RustSec advisories or yanked versions
+
+### Other
+
+- *(examples)* servers in node, Python and PowerShell that stop cleanly on every OS
+- *(readme)* state the minimum host and the failure classes ([#34](https://github.com/bddkit/bddkit-exec/pull/34))
+- check dependencies with cargo deny
+
 ## [0.4.1](https://github.com/bddkit/bddkit-exec/compare/v0.4.0...v0.4.1) - 2026-11-29
 
 ### Added
