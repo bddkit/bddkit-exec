@@ -19,7 +19,7 @@ The authoring contract is `docs/plugin-authoring.md` in the `bddkit/bddkit` repo
 
 ## Layout
 
-`src/lib.rs` the exports and `catch_unwind` guard · `config.rs` instance config · `instance.rs` per-instance state · `steps.rs` dispatch and step bodies · `steps/vocabulary.rs` the step table; a step is added at its end · `exec/` spawning, capturing and stopping commands, one adapter per OS (`unix.rs`, `windows.rs`) · `matchers.rs` output assertions; the JSON semantics are the host's own (`contains` loose, `equals` strict), re-implemented because a plugin shares no code with the host · `reply.rs` reply shapes · `tests/e2e.rs` end-to-end, `tests/exports.rs` FFI-level · `examples/` runnable suites (`windows/` for Windows).
+`src/lib.rs` the exports and `catch_unwind` guard · `config.rs` instance config · `instance.rs` per-instance state · `steps.rs` dispatch and step bodies · `steps/vocabulary.rs` the step table; a step is added at its end · `exec/` spawning, capturing and stopping commands, one adapter per OS (`unix.rs`, `windows.rs`) · `matchers.rs` output assertions; the JSON semantics are the host's own (`contains` loose, `equals` strict), re-implemented because a plugin shares no code with the host · `reply.rs` reply shapes · `tests/e2e.rs` end-to-end, `tests/exports.rs` FFI-level · `examples/` runnable suites (`servers/` the stop examples, `windows/` for Windows).
 
 ## Dev workflow
 

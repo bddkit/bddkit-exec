@@ -1,8 +1,8 @@
 Feature: stopping a background process that traps SIGTERM and SIGINT
 
   # POSIX only. On Windows `I stop` sends CTRL_BREAK, which Git Bash does not
-  # turn into SIGINT, so a `trap` never runs there; see
-  # examples/windows/processes.feature for the Windows counterpart.
+  # turn into SIGINT, so a `trap` never runs there; examples/features/stop.feature
+  # stops real servers on every OS.
 
   Scenario: a stopped process leaves a final buffer and a readable exit
     Given I start the "server" process running "trap 'echo bye; exit 0' TERM INT; echo ready; while :; do sleep 0.1; done"
