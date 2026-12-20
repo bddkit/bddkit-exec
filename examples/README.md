@@ -1,6 +1,6 @@
 # Running the examples
 
-Three configs; the commands below are written for the repository root, and `bddkit` resolves each config's `paths` against the config file's folder. All three need `cargo build --release` first (the lock file in `examples/.bddkit/` points at `target/release/`) and `bddkit` 0.6.3 or newer. The commands under test are `sh`, `bash`, `tail`, `sort` and friends; `features/stop.feature` also needs `node`, `python3` and `pwsh` (PowerShell 7) on `PATH`. On Windows, point `EXEC_SHELL` at Git Bash for the POSIX features (`EXEC_SHELL="C:/Program Files/Git/bin/bash.exe"`); `windows.yaml` needs nothing but Windows. On Windows run `examples/features` only, not `examples/posix`: Git Bash does not turn CTRL_BREAK into SIGINT (see the README's Platforms).
+Three configs; the commands below are written for the repository root, and `bddkit` resolves each config's `paths` against the config file's folder. All three need `cargo build --release` first (the lock file in `examples/.bddkit/` points at `target/release/`) and `bddkit` 0.7.1 or newer. The commands under test are `sh`, `bash`, `tail`, `sort` and friends; `features/stop.feature` also needs `node`, `python3` and `pwsh` (PowerShell 7) on `PATH`. On Windows, point `EXEC_SHELL` at Git Bash for the POSIX features (`EXEC_SHELL="C:/Program Files/Git/bin/bash.exe"`); `windows.yaml` needs nothing but Windows. On Windows run `examples/features` only, not `examples/posix`: Git Bash does not turn CTRL_BREAK into SIGINT (see the README's Platforms).
 
 ```bash
 bddkit run --config examples/exec.yaml

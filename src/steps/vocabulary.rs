@@ -273,6 +273,40 @@ const fn sets_vars(step: Step) -> &'static [&'static str] {
     }
 }
 
+/// A step that prepares the run or reads a value out of it and says nothing
+/// about the behaviour under test, so a viewer may fold it away. Every step is
+/// named, with no catch-all: a new step must say which side it is on.
+/// Unmarked on purpose: the standard input is the command's input under test,
+/// a stop is the clean exit a scenario claims, and a run, a start and every
+/// check are what the scenario claims.
+const fn utility(step: Step) -> bool {
+    match step {
+        Step::Env | Step::Cwd | Step::Timeout | Step::ExtractRegex | Step::ExtractJson => true,
+        Step::Stdin
+        | Step::RunShell
+        | Step::RunArgv
+        | Step::StartShell
+        | Step::StartArgv
+        | Step::Stop
+        | Step::ExitCodeIs
+        | Step::ExitCodeIsNot
+        | Step::Running
+        | Step::ExitedWith
+        | Step::Contains
+        | Step::NotContains
+        | Step::Matches
+        | Step::NotMatches
+        | Step::IsEmpty
+        | Step::Equals
+        | Step::Lines
+        | Step::ContainsJson
+        | Step::EqualsJson
+        | Step::NotContainsJson
+        | Step::TableContains
+        | Step::TableEquals => false,
+    }
+}
+
 pub fn steps_json() -> String {
     Value::Array(
         STEPS
@@ -283,6 +317,9 @@ pub fn steps_json() -> String {
                 let mut step = json!({"pattern": pattern, "group": "exec", "kind": kind, "description": description, "sets_vars": sets_vars(id)});
                 if negative {
                     step["negative"] = Value::Bool(true);
+                }
+                if utility(id) {
+                    step["utility"] = Value::Bool(true);
                 }
                 step
             })
@@ -411,6 +448,33 @@ mod tests {
                 Step::IsEmpty,
                 Step::NotContainsJson,
             ]
+        );
+    }
+
+    #[test]
+    fn exactly_the_setup_and_extract_steps_are_utility() {
+        let steps: Vec<Value> = serde_json::from_str(&steps_json()).expect("JSON");
+        let marked: Vec<Step> = STEPS
+            .iter()
+            .zip(&steps)
+            .filter(|(_, spec)| spec.get("utility").is_some_and(|v| v == true))
+            .map(|((step, ..), _)| *step)
+            .collect();
+        assert_eq!(
+            marked,
+            [
+                Step::Env,
+                Step::Cwd,
+                Step::Timeout,
+                Step::ExtractRegex,
+                Step::ExtractJson,
+            ]
+        );
+        assert!(
+            steps
+                .iter()
+                .all(|s| s.get("utility").is_none_or(|v| v == true)),
+            "the key is absent, never false"
         );
     }
 

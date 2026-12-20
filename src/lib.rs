@@ -70,7 +70,7 @@ pub fn manifest_json() -> String {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn bddkit_abi_version() -> u32 {
-    4
+    7
 }
 
 #[unsafe(no_mangle)]

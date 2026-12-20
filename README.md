@@ -16,7 +16,7 @@ The library is written to `target/release/`.
 
 ## Installing
 
-The minimum host is bddkit 0.5.0, the first release that speaks plugin ABI 4, which this plugin declares. It is tested against the `bddkit` release that `ci.yml` pins for the end-to-end job (`HOST_TAG`). The examples and tests in this repository need bddkit 0.6.3 or newer: their configs write `paths` relative to the config's own folder and `${BDDKIT_CONFIG_DIR}` in a `cwd`. `bddkit plugin install exec` installs a release; a suite reaches it through its implicit instance, so it is installed by name, not from a `resources` key. For a build of your own, point a plugin lock file at the built library:
+The minimum host is bddkit 0.7.1, the first release that speaks plugin ABI 7, which this plugin declares. It is tested against the `bddkit` release that `ci.yml` pins for the end-to-end job (`HOST_TAG`). The examples and tests in this repository need bddkit 0.7.1 or newer: their configs write `paths` relative to the config's own folder and `${BDDKIT_CONFIG_DIR}` in a `cwd`. `bddkit plugin install exec` installs a release; a suite reaches it through its implicit instance, so it is installed by name, not from a `resources` key. For a build of your own, point a plugin lock file at the built library:
 
 ```yaml
 # .bddkit/plugins.yaml, beside your config
@@ -181,7 +181,7 @@ Under `I am in debug mode` the command line and its exit are traced to stderr; a
 
 ## Running the examples and the tests
 
-`examples/README.md` describes the demo suite. `cargo test --lib --test exports` needs nothing but the platform's own shell; `cargo test --test e2e` also needs a `bddkit` binary, 0.6.3 or newer (`BDDKIT_BIN`, `PATH`, or a sibling `../bddkit` build), and skips itself, saying why, without one. With one, the examples also need `node`, `python3` and `pwsh` (PowerShell 7) on `PATH`; the test fails without them.
+`examples/README.md` describes the demo suite. `cargo test --lib --test exports` needs nothing but the platform's own shell; `cargo test --test e2e` also needs a `bddkit` binary, 0.7.1 or newer (`BDDKIT_BIN`, `PATH`, or a sibling `../bddkit` build), and skips itself, saying why, without one. With one, the examples also need `node`, `python3` and `pwsh` (PowerShell 7) on `PATH`; the test fails without them.
 
 ## Not in v1
 
