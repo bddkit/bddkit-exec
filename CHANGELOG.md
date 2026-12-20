@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0](https://github.com/bddkit/bddkit-exec/compare/v0.4.1...v0.5.0) - 2026-12-20
+
+### Added
+
+- [**breaking**] move to plugin ABI 7 and mark the utility steps (bddkit/bddkit-exec#37)
+- *(steps)* declare sets_vars on every step
+
+### Fixed
+
+- *(deps)* update crates with RustSec advisories or yanked versions
+
+### Other
+
+- *(examples)* servers in node, Python and PowerShell that stop cleanly on every OS
+- *(readme)* state the minimum host and the failure classes ([#34](https://github.com/bddkit/bddkit-exec/pull/34))
+- check dependencies with cargo deny
+
 ## [0.4.1](https://github.com/bddkit/bddkit-exec/compare/v0.4.0...v0.4.1) - 2026-11-29
 
 ### Added
