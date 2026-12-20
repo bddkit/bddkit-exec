@@ -267,3 +267,38 @@ fn the_windows_examples_pass() {
     let out = bddkit(&bin, &["run", "--config", "examples/windows.yaml"], &[]);
     assert!(out.status.success(), "{}", show(&out));
 }
+
+#[test]
+fn steps_list_marks_the_utility_steps_and_only_those() {
+    let bin = require_bddkit!();
+    let out = bddkit(
+        &bin,
+        &[
+            "steps",
+            "list",
+            "exec",
+            "--json",
+            "--config",
+            "examples/exec.yaml",
+        ],
+        &[],
+    );
+    assert!(out.status.success(), "{}", show(&out));
+    let rows: serde_json::Value = serde_json::from_slice(&out.stdout).expect("JSON");
+    let rows = rows.as_array().expect("array");
+    let marked: Vec<&str> = rows
+        .iter()
+        .filter(|row| row["utility"] == true)
+        .map(|row| row["template"].as_str().expect("template"))
+        .collect();
+    assert!(rows.len() > marked.len(), "{marked:?}");
+    assert_eq!(marked.len(), 5, "{marked:?}");
+    assert!(
+        marked.iter().any(|t| t.starts_with("extract")),
+        "{marked:?}"
+    );
+    assert!(
+        marked.iter().all(|t| !t.contains("run the command")),
+        "{marked:?}"
+    );
+}
