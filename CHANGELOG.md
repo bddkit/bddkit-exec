@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.1](https://github.com/bddkit/bddkit-exec/compare/v0.5.0...v0.5.1) - 2026-12-24
+
+### Other
+
+- one signal leaves no process behind since bddkit 0.8.3 (bddkit/bddkit-exec#43)
+- what an interrupted or killed bddkit leaves behind, and a guard recipe (bddkit/bddkit-exec#40)
+
 ## [0.5.0](https://github.com/bddkit/bddkit-exec/compare/v0.4.1...v0.5.0) - 2026-12-20
 
 ### Added
