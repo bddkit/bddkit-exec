@@ -134,7 +134,7 @@ And I stop the "prober" process
 ## Semantics worth knowing
 
 - **Processes live for one scenario.** The scenario boundary kills every process the scenario started, clears the context (environment, working directory, stdin, timeout) and forgets the last command; the end of the feature file does the same. Variables follow the host's own per-file rule.
-- **…as long as `bddkit` itself gets to finish.** An interrupted run can leave processes behind, and nothing stops them after a kill: see [When `bddkit` is interrupted or killed](#when-bddkit-is-interrupted-or-killed).
+- **…as long as `bddkit` itself gets to finish.** One signal still lets it stop them all (since bddkit 0.8.3). A second signal cuts that cleanup short and can leave processes behind, and nothing stops them after a kill: see [When `bddkit` is interrupted or killed](#when-bddkit-is-interrupted-or-killed).
 - **A one-shot command owns its whole tree.** When it exits, anything it left running in its process group or job is killed: a `sleep 30 &` would otherwise hold the output pipes open and outlive the run. Use `I start` for anything that should keep running.
 - **A non-zero exit is not a failure by itself**, exactly as an HTTP 500 is not — it is asserted. **A timeout is a failure**, exactly as a transport error is, and kills the whole tree.
 - **The plugin sends no failure class, so the host's defaults apply.** Every failure the plugin ends with is `plugin` in the JUnit `type` and the event stream: a timeout (not `transport`, as an HTTP timeout would be), an assertion on a stream that cannot change any more, an extract that finds nothing, an unknown process. A mismatch on a still-running process is `assertion`, and an eventual assertion that runs out keeps the class of its last attempt. The same mismatch is therefore `assertion` on a running process and `plugin` on a finished one.
@@ -157,12 +157,14 @@ Every command runs in its own process group, so a signal that reaches `bddkit` d
 | SIGKILL | nothing stops them. One that later writes to its output may end on the closed pipe |
 
 - Instances are cleaned up one after another, so the cleanup can take `stop_grace_secs` once per instance.
-- The file keeps running during the cleanup. A step on an instance that is already gone fails with `unknown handle`. A process that a later scenario starts on an instance the file had not used before the signal can survive even a single SIGINT.
+- The file keeps running during the cleanup. A step on an instance that is already gone fails with `unknown handle`, and a step on an instance the file has not used yet fails with `the run was interrupted, no new instance is created`.
+- When the signal arrives while a finished file's processes are being stopped, `bddkit` waits for that before it exits.
+- Before bddkit 0.8.3 a single signal could leave processes behind in those last two cases: one started after the signal on an instance the file had not used, and one that was being stopped at the end of its file.
 - A command that `I run the command` was waiting for fails with "the run was interrupted", but `bddkit` may exit before it prints that file's report.
 
 Find leftovers with `ps -A -o pid,ppid,pgid,command` and end each group with `kill -- -<pgid>`, or `kill -9 -- -<pgid>` for one that ignores SIGTERM.
 
-Checked on Linux with bddkit 0.8.1 and bddkit-exec 0.5.0, not on macOS. The method: shell scripts that either die on SIGTERM, trap it or ignore it, started with `I start` and `I run the command` on one and on two instances; a signal sent to the `bddkit` process; then `/proc` read for every script's PID. Windows was not checked either; there the Job Object is closed with the `bddkit` process and the tree dies with it.
+Checked on Linux with bddkit 0.8.3 and bddkit-exec 0.5.0, not on macOS. The method: shell scripts that either die on SIGTERM, trap it or ignore it, started with `I start` and `I run the command` on one and on two instances, one of them first used after the signal; a signal sent to the `bddkit` process, during a step and during the cleanup at the end of a file; then `/proc` read for every script's PID. Windows was not checked either; there the Job Object is closed with the `bddkit` process and the tree dies with it.
 
 ### A guard that undoes a change
 
