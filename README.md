@@ -134,7 +134,7 @@ And I stop the "prober" process
 ## Semantics worth knowing
 
 - **Processes live for one scenario.** The scenario boundary kills every process the scenario started, clears the context (environment, working directory, stdin, timeout) and forgets the last command; the end of the feature file does the same. Variables follow the host's own per-file rule.
-- **…as long as `bddkit` itself gets to finish.** The cleanup runs through the host's end-of-scenario and end-of-file calls. If `bddkit` is killed by a signal mid-run — Ctrl-C, a CI job timeout — those calls never happen, and because every command runs in its own process group, the signal that reached `bddkit` does not reach them either. Find the leftovers with `ps -o pid,pgid,command` and end each group with `kill -- -<pgid>`. On Windows this does not happen: the Job Object is closed with the `bddkit` process, and closing it kills the tree. Cleaning up on an interrupted run is tracked in [bddkit/bddkit#62](https://github.com/bddkit/bddkit/issues/62) (the host side). Once the host drops the instance on an interruption, the plugin acts on it at once, even in the middle of `I run the command`: every process of the file is asked to stop, gets what is left of `stop_grace_secs`, and the interrupted step fails with "the run was interrupted".
+- **…as long as `bddkit` itself gets to finish.** An interrupted run can leave processes behind, and nothing stops them after a kill: see [When `bddkit` is interrupted or killed](#when-bddkit-is-interrupted-or-killed).
 - **A one-shot command owns its whole tree.** When it exits, anything it left running in its process group or job is killed: a `sleep 30 &` would otherwise hold the output pipes open and outlive the run. Use `I start` for anything that should keep running.
 - **A non-zero exit is not a failure by itself**, exactly as an HTTP 500 is not — it is asserted. **A timeout is a failure**, exactly as a transport error is, and kills the whole tree.
 - **The plugin sends no failure class, so the host's defaults apply.** Every failure the plugin ends with is `plugin` in the JUnit `type` and the event stream: a timeout (not `transport`, as an HTTP timeout would be), an assertion on a stream that cannot change any more, an extract that finds nothing, an unknown process. A mismatch on a still-running process is `assertion`, and an eventual assertion that runs out keeps the class of its last attempt. The same mismatch is therefore `assertion` on a running process and `plugin` on a finished one.
@@ -146,6 +146,62 @@ And I stop the "prober" process
 - **Standard input is sent as lines**: the doc string plus a final newline, so `read` in a shell sees the last line.
 - **`I stop` on a process that already exited is not an error**; its exit was already recorded. Two `I start` with one name in a scenario is.
 
+## When `bddkit` is interrupted or killed
+
+Every command runs in its own process group, so a signal that reaches `bddkit` does not reach the commands. They are stopped only if `bddkit` stops them.
+
+| What happens to `bddkit` | What happens to the processes the scenario started |
+|---|---|
+| one SIGINT, SIGTERM or SIGHUP | each gets SIGTERM, then SIGKILL after `stop_grace_secs`. `bddkit` exits with 130, 143 or 129 |
+| a second SIGINT during that cleanup | `bddkit` exits at once. A process that ignores SIGTERM survives. So does every process of an instance the cleanup had not reached, which never got SIGTERM |
+| SIGKILL | nothing stops them. One that later writes to its output may end on the closed pipe |
+
+- Instances are cleaned up one after another, so the cleanup can take `stop_grace_secs` once per instance.
+- The file keeps running during the cleanup. A step on an instance that is already gone fails with `unknown handle`. A process that a later scenario starts on an instance the file had not used before the signal can survive even a single SIGINT.
+- A command that `I run the command` was waiting for fails with "the run was interrupted", but `bddkit` may exit before it prints that file's report.
+
+Find leftovers with `ps -A -o pid,ppid,pgid,command` and end each group with `kill -- -<pgid>`, or `kill -9 -- -<pgid>` for one that ignores SIGTERM.
+
+Checked on Linux with bddkit 0.8.1 and bddkit-exec 0.5.0, not on macOS. The method: shell scripts that either die on SIGTERM, trap it or ignore it, started with `I start` and `I run the command` on one and on two instances; a signal sent to the `bddkit` process; then `/proc` read for every script's PID. Windows was not checked either; there the Job Object is closed with the `bddkit` process and the tree dies with it.
+
+### A guard that undoes a change
+
+A scenario that pauses or changes something outside `bddkit` can start a guard first. The guard undoes the change when it is stopped, or when `bddkit` is gone.
+
+```sh
+#!/bin/sh
+# guard.sh
+run_undo() { docker compose unpause db >/dev/null 2>&1; } # your undo, with no output
+undo() {
+    trap '' TERM
+    run_undo || run_undo
+    exit 0
+}
+trap undo TERM
+parent_alive() { [ "$(ps -o ppid= -p $$ | tr -d ' ')" = "$PPID" ]; }
+parent_alive || exit 1
+echo ready
+while parent_alive; do sleep 1; done
+undo
+```
+
+```gherkin
+Given I start the "guard" process running "exec sh guard.sh"
+And I expect the next assertion to pass within "5" seconds
+And the "guard" process output contains "ready"
+```
+
+- `guard.sh` is looked up in the instance's `cwd`, which is the feature file's workspace by default. Set `cwd` to the folder that holds the script, for example `${BDDKIT_CONFIG_DIR}`. `docker compose` finds its project from the same folder.
+- The guard can get SIGTERM twice during an interrupted run. `trap '' TERM` keeps the second one from stopping the shell, and the commands it starts inherit that. A command that handles SIGTERM itself can still be stopped by it, so the undo runs again when it fails. It has to be safe to repeat.
+- `exec` guarantees that the guard's parent is `bddkit` and not the shell that runs the command string.
+- `kill -0` on the `bddkit` PID is not a reliable test. A killed process whose parent has not reaped it is a zombie and still accepts signal 0. That is what happens to a `bddkit` started with `I start` by another `bddkit`. The parent PID changes as soon as the process dies.
+- The undo must not write to stdout or stderr: after `bddkit` dies nobody reads those pipes, and the write can end the command before it finishes.
+- When the guard is stopped, the undo has to fit in `stop_grace_secs` (2 seconds by default).
+- `parent_alive || exit 1` fails the scenario before anything is changed if `ps` does not work.
+- On Windows the guard dies with `bddkit`, so it cannot do this there.
+
+A script of the same shape was checked with a file write as the undo, both instant and as a one-second child process that resets its SIGTERM handler: `I stop`, SIGTERM to `bddkit`, SIGKILL to `bddkit`, and SIGKILL to a `bddkit` that its parent did not reap. In the last case `kill -0` still succeeded on the dead process, and the guard ran the undo. A second SIGINT was checked with the instant write only. A longer example is `acceptance/maintenance/guard.sh` in [bddkit/bddkit-demo-shop](https://github.com/bddkit/bddkit-demo-shop/blob/main/acceptance/maintenance/guard.sh).
+
 ## Platforms
 
 The plugin has one adapter per OS family (`src/exec/unix.rs`, `src/exec/windows.rs`); everything else — the steps, the buffers, the evidence — is shared. What a tester sees differ:
@@ -156,7 +212,7 @@ The plugin has one adapter per OS family (`src/exec/unix.rs`, `src/exec/windows.
 | `I stop` | SIGTERM to the group, `stop_grace_secs`, SIGKILL | CTRL_BREAK to the child's console process group, `stop_grace_secs`, `TerminateJobObject`. CTRL_BREAK needs a console shared with `bddkit`; without one (a service, some CI agents) the grace is skipped |
 | A stop the process did not survive | `killed by SIGTERM (15)` | `terminated by bddkit-exec`, or `exit code 0xC000013A` when the program ended on the CTRL_BREAK itself |
 | A clean stop | a process that handles SIGTERM exits with its own code | only a program that handles Break itself exits cleanly; Git Bash does not turn CTRL_BREAK into SIGINT, so its `trap` never runs and it ends with `0xC000013A` |
-| `bddkit` itself killed mid-run | the commands survive — see above | the commands die with it |
+| `bddkit` itself killed mid-run | the commands survive: see [above](#when-bddkit-is-interrupted-or-killed) | the commands die with it |
 | Default `shell` | `sh`: `sh -c <command>` | `cmd`: `cmd /S /C "<command>"`, passed as written — cmd.exe parses its own command line |
 | Other shells | `<shell> -c <command>` | `powershell` / `pwsh`: `-NoProfile -Command <command>`; anything else (Git Bash, MSYS2, Cygwin): `-c <command>` |
 
